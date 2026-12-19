@@ -1,165 +1,283 @@
-Bank Transaction System
-This Node.js and Express API manages users, accounts and fund transfers in MongoDB. Each regular transfer records a debit and a credit. The balance endpoint calculates the difference between total credits and total debits for the requested account.
-Features
-- User registration and login using JWT authentication and bcrypt password hashing.
-- Bank account creation, retrieval and balance checking.
-- Account statuses: ACTIVE, FROZEN and CLOSED.
-- Fund transfers with account status and available balance validation.
-- Double-entry ledger with debit and credit records.
-- Ledger balance calculation using MongoDB aggregation.
-- Unique idempotency keys and existing-transaction checks for regular transfers.
-- MongoDB sessions for regular transaction processing.
-- A system-user check on the initial-funds route. See Initial funds for its current limitation.
-- Registration and successful transaction email notifications using Gmail OAuth2.
-Tech Stack
-Technology	Purpose
-Node.js	JavaScript runtime
-Express.js	REST API and routing
-MongoDB	Database
-Mongoose	Database models, aggregation and sessions
-JSON Web Token (JWT)	Authentication
-bcrypt	Password hashing and verification
-cookie-parser	Cookie parsing
-Nodemailer	Email notifications
-Gmail OAuth2	Email authentication
-dotenv	Environment variables
-Project Structure
-Bank_Transaction_System/
-├── server.js
-└── src/
-    ├── app.js
-    ├── config/
-    │   └── db.js
-    ├── controllers/
-    │   ├── account.controller.js
-    │   ├── auth.controller.js
-    │   └── transaction.controller.js
-    ├── middlewares/
-    │   └── auth.middleware.js
-    ├── models/
-    │   ├── account.model.js
-    │   ├── ledger.model.js
-    │   ├── transaction.model.js
-    │   └── user.model.js
-    ├── routes/
-    │   ├── account.routes.js
-    │   ├── auth.routes.js
-    │   └── transaction.routes.js
-    └── services/
-        └── email.service.js
-Setup
-Install the dependencies imported by the source files:
-npm install express mongoose bcrypt jsonwebtoken cookie-parser nodemailer dotenv
-Create a .env file in the project root:
-MONGO_URI=your_mongodb_connection_string
-JWT_SECRET=your_jwt_secret
-EMAIL_USER=your_gmail_address
-CLIENT_ID=your_google_oauth_client_id
-CLIENT_SECRET=your_google_oauth_client_secret
-REFRESH_TOKEN=your_google_oauth_refresh_token
-Start the server:
-node server.js
-Base URL: http://localhost:3000
+🏦 Bank Transaction System
 
-MongoDB must support transactions for session-based transaction processing.
-API Endpoints
-Method	Endpoint	Authentication	Description
-POST	/api/auth/register	No	Register a user
-POST	/api/auth/login	No	Log in a user
-POST	/api/accounts	JWT	Create an account
-GET	/api/accounts	JWT	Retrieve the logged-in user's accounts
-GET	/api/accounts/balance/:accountId	JWT	Retrieve an owned account's balance
-POST	/api/transactions	JWT	Transfer funds between accounts
-POST	/api/transactions/system/initial-funds	System user	Initial funding (incomplete)
-Register User
+A REST API built with Node.js, Express and MongoDB. Users can create accounts, check balances and transfer funds. Each completed transfer records a debit for the sender and an equal credit for the receiver.
+
+Balance = Total credits − Total debits. The API calculates this from ledger entries whenever a balance is requested. A new account with no entries returns zero.
+
+📌 Table of Contents
+
+1. Features
+2. Tech Stack and Required Packages
+3. Project Structure
+4. What You Need Before Starting
+5. Setup Guide
+6. Environment Variables
+7. API Endpoints
+8. How to Test in Postman
+9. Common Errors and Fixes
+10. Current Limitations
+11. Contributing
+
+<a id="features"></a>
+
+✨ Features
+
+- Authentication — Register or log in with an email and password. The API hashes passwords with bcrypt and issues a JWT valid for three days.
+- Accounts — Create accounts, list your accounts and check the balance of an account you own. Account status can be ACTIVE, FROZEN or CLOSED.
+- Transfers — The regular transfer route checks both accounts and the available balance before writing the transaction and ledger entries in a MongoDB session.
+- Duplicate requests — The regular transfer route checks the idempotency key before creating a transaction. The database schema declares a unique index on that key.
+- Email — Nodemailer sends a welcome email after registration and attempts to notify the signed-in user after a regular transfer commits.
+
+<a id="packages"></a>
+
+🛠️ Tech Stack and Required Packages
+
+The server runs on Node.js and stores data in MongoDB. The source imports these seven npm packages.
+
+Package	What it does
+express	Routes HTTP requests and parses JSON bodies
+mongoose	Defines schemas, runs balance aggregations and manages database sessions
+bcrypt	Hashes passwords and checks them at login
+jsonwebtoken	Signs and verifies JWTs
+cookie-parser	Reads the authentication cookie
+dotenv	Loads local configuration from .env
+nodemailer	Sends plain-text and HTML emails through Gmail OAuth2
+
+Cloned the repo? Run npm ci in the project folder. It installs the versions recorded in package-lock.json. Use npm ls --depth=0 to see the installed versions.
+
+Setting up from source files alone? If you have only src/ and server.js, create the npm manifest and install the imported packages.
+
+npm init -y
+npm install express mongoose bcrypt jsonwebtoken cookie-parser dotenv nodemailer
+
+Optional development tool — For automatic restarts while editing, install and run nodemon.
+
+npm install --save-dev nodemon
+npx nodemon server.js
+
+<a id="structure"></a>
+
+📁 Project Structure
+
+Bank-Transaction-System/
+├── src/
+│   ├── config/
+│   │   └── db.js                      # MongoDB connection
+│   ├── controllers/
+│   │   ├── account.controller.js       # Create, list and check balances
+│   │   ├── auth.controller.js          # Register and log in
+│   │   └── transaction.controller.js   # Transfers and initial funding
+│   ├── middlewares/
+│   │   └── auth.middleware.js          # JWT and system-user checks
+│   ├── models/
+│   │   ├── account.model.js           # Account fields and getBalance()
+│   │   ├── ledger.model.js            # Debit and credit entries
+│   │   ├── transaction.model.js        # Transaction status and unique key
+│   │   └── user.model.js               # User fields and password hashing
+│   ├── routes/
+│   │   ├── account.routes.js
+│   │   ├── auth.routes.js
+│   │   └── transaction.routes.js
+│   ├── services/
+│   │   └── email.service.js            # Gmail OAuth2 and email templates
+│   └── app.js                          # Express middleware and routes
+├── .gitignore
+├── package.json
+├── package-lock.json
+├── README.md
+├── requirements.txt
+└── server.js                           # Starts the API on port 3000
+
+<a id="requirements"></a>
+
+✅ What You Need Before Starting
+
+Requirement	Purpose
+Node.js and npm	Run the API and install packages
+Git	Clone the repository
+MongoDB Atlas or a local replica set	Run database transactions. A standalone MongoDB server cannot process these transfers.
+Google Cloud and a Gmail sender account	Configure OAuth2 for email notifications
+Postman	Optional API client for the walkthrough below
+
+<a id="setup"></a>
+
+🚀 Setup Guide
+
+1. Clone the repository
+
+git clone https://github.com/prabal-chaurasia/Bank-Transaction-System.git
+cd Bank-Transaction-System
+
+2. Check your tools and install dependencies
+
+node --version
+npm --version
+npm ci
+npm ls --depth=0
+
+3. Configure the application
+
+Create a file named .env beside server.js. Fill in the six variables below before starting the server.
+
+4. Start the server
+
+node server.js
+
+The API listens at http://localhost:3000. Wait for Connected to DB before testing. The email service reports its connection status separately.
+
+<a id="environment"></a>
+
+🔐 Environment Variables
+
+MONGO_URI=<mongodb-connection-string>
+JWT_SECRET=<private-signing-secret>
+EMAIL_USER=<gmail-sender-address>
+CLIENT_ID=<google-oauth-client-id>
+CLIENT_SECRET=<google-oauth-client-secret>
+REFRESH_TOKEN=<google-oauth-refresh-token>
+
+Replace every placeholder, including the angle brackets. Keep .env out of version control.
+
+Variable	Purpose
+MONGO_URI	Connection string for the project database
+JWT_SECRET	Private value used to sign and verify login tokens
+EMAIL_USER	Gmail address used to send emails
+CLIENT_ID	Google OAuth2 application identifier
+CLIENT_SECRET	Secret for the same OAuth2 client
+REFRESH_TOKEN	Refresh token authorized for that client and sender
+
+<a id="api"></a>
+
+📡 API Endpoints
+
+Use http://localhost:3000 as the base URL. For POST requests, select Body → raw → JSON. Registration and login return a token in the response and set the token cookie. Keep that cookie for protected requests.
+
+Method	Path	Access	Result
+POST	/api/auth/register	Public	201 · User and token
+POST	/api/auth/login	Public	200 · User and token
+POST	/api/accounts	Signed in	201 · Created account
+GET	/api/accounts	Signed in	200 · Your accounts
+GET	/api/accounts/balance/:accountId	Account owner	200 · Account ID and balance
+POST	/api/transactions	Signed in	201 · Newly completed transfer
+POST	/api/transactions/system/initial-funds	System user	Initial funding limitation
+
+1. Register a user
+
 POST /api/auth/register
+
 {
-    "name": "Test User",
-    "email": "user@example.com",
-    "password": "examplePassword"
+  "name": "Demo User",
+  "email": "demo@example.com",
+  "password": "replace-with-a-test-password"
 }
-Login User
+
+2. Log in
+
 POST /api/auth/login
+
 {
-    "email": "user@example.com",
-    "password": "examplePassword"
+  "email": "demo@example.com",
+  "password": "replace-with-a-test-password"
 }
-Registration and login return a JWT and set it in the token cookie. Tokens expire after three days. Keep the token cookie for protected requests. Both authentication middlewares read req.header.authorization when the cookie is absent, so the header fallback can throw before token verification.
-Create Account
+
+3. Create an account
+
 POST /api/accounts
+
 {
-    "status": "ACTIVE",
-    "currency": "INR"
+  "status": "ACTIVE",
+  "currency": "INR"
 }
-The account is associated with the authenticated user. The default account status is ACTIVE and the default currency is INR.
-Get User Accounts
+
+Copy account._id from the response. The user ID identifies the owner and the account ID identifies the account.
+
+4. List your accounts
+
 GET /api/accounts
 
-Returns the accounts associated with the authenticated user.
-Get Account Balance
+The response contains an accounts array for the signed-in user.
+
+5. Check a balance
+
 GET /api/accounts/balance/:accountId
 
-Returns the account ID and its calculated balance if the account belongs to the authenticated user.
-Create Transaction
+Replace :accountId with the account ID. A new account with no ledger entries returns a response like this.
+
+{
+  "accountId": "<account-id>",
+  "balance": 0
+}
+
+6. Transfer funds
+
 POST /api/transactions
+
 {
-    "fromAccount": "SENDER_ACCOUNT_ID",
-    "toAccount": "RECEIVER_ACCOUNT_ID",
-    "amount": 500,
-    "idempotencyKey": "txn-001"
+  "fromAccount": "<funded-sender-account-id>",
+  "toAccount": "<receiver-account-id>",
+  "amount": 500,
+  "idempotencyKey": "demo-transfer-001"
 }
-Initial funds
+
+Use a fresh key for each new transfer. Reuse the original key when retrying the same request. A previously completed transfer returns HTTP 200 with the existing transaction.
+
+7. Request initial funds
+
 POST /api/transactions/system/initial-funds
+
 {
-    "toAccount": "RECEIVER_ACCOUNT_ID",
-    "amount": 10000,
-    "idempotencyKey": "initial-funds-001"
+  "toAccount": "<receiver-account-id>",
+  "amount": 10000,
+  "idempotencyKey": "demo-initial-001"
 }
-Implementation limitation. The controller passes one object to transactionModel.create() but destructures the returned document as an array. The insert runs outside the session, so it can leave a PENDING record before either ledger entry is written. A duplicate key alone does not confirm that funds were credited.
 
-This endpoint requires an authenticated user with systemUser set to true and an associated account. The controller retrieves the source account using the authenticated system user's ID. Normal registration creates non-system users by default.
-Transaction Workflow
-The regular fund transfer controller follows these steps:
-1. Validate required transaction fields.
-2. Retrieve the sender and receiver accounts.
-3. Check whether the idempotency key already exists.
-4. Verify that both accounts are active.
-5. Calculate the sender's balance and check available funds.
-6. Start a MongoDB session and transaction.
-7. Create a transaction with PENDING status.
-8. Create a DEBIT ledger entry for the sender.
-9. Create a CREDIT ledger entry for the receiver.
-10. Update the transaction status to COMPLETED.
-11. Commit the transaction and end the session.
-12. Attempt to email the signed-in user and return HTTP 201 with the transaction. The email service logs delivery errors without undoing the transfer.
-Database Models
-Model	Fields (excluding generated IDs and timestamps)
-User	email, name, password, systemUser
-Account	user, status, currency
-Transaction	fromAccount, toAccount, status, amount, idempotencyKey
-Ledger	account, amount, transaction, type
-Transaction statuses: PENDING, COMPLETED, FAILED, REVERSED.
+The middleware requires systemUser: true. The controller looks up the source account using the signed-in system user's ID. Normal registration defaults to systemUser: false.
 
-Ledger types: DEBIT, CREDIT.
-Ledger and Balance Calculation
-The ledger model defines immutable fields and Mongoose middleware that rejects the configured update and delete operations.
+Known issue — The supplied controller can save a pending transaction before the ledger entries are created. See Current Limitations before testing this route.
 
-Account balances are derived from ledger entries rather than stored as a separate balance field.
-Balance = Total Credit - Total Debit
-The getBalance() method in account.model.js uses MongoDB aggregation to calculate total credits and debits for an account. If no ledger entries exist, it returns zero.
-Idempotency
-The transaction model defines a unique index on idempotencyKey. The regular transfer controller looks up the key across all transactions. It does not compare the original account IDs or amount with the new request.
-Existing status	HTTP response	Message
-COMPLETED	200	Transaction already processed
-PENDING	200	Transaction is still processing
-FAILED	500	Transaction processing failed, please retry
-REVERSED	500	Transaction was reversed, please retry
-Email Notifications
-The email service uses Nodemailer with Gmail OAuth2 authentication and supports plain-text and HTML emails.
-- sendRegistrationEmail() — called after successful registration.
-- sendTransactionSuccessEmail() — called after a regular transfer is committed.
-- sendTransactionFailureEmail() — defined and exported, but not called by the supplied controllers.
-Current Implementation Notes
-- Initial-funds requests do not have the existing-transaction lookup implemented in regular transfers; duplicate keys are rejected by the unique index.
-- Regular transfers check account existence and status but do not verify sender ownership. Balance validation occurs before the database transaction, so concurrent transfers are not protected against double spending by that check alone.
-- Transaction status values include FAILED and REVERSED, but dedicated failure and reversal workflows are not implemented in the supplied controllers.
+<a id="postman"></a>
+
+🧪 How to Test in Postman
+
+1. Register a test user. Confirm that Postman saved the token cookie for localhost.
+2. Create two active INR accounts. Save both account IDs.
+3. Check the first account's balance. With no ledger entries, expect 0.
+4. Try sending ₹500 from that empty account. Expect HTTP 400 with an insufficient balance message.
+5. For a successful transfer, use an account with a verified test balance. Submit the transfer and check both balances.
+6. Repeat the successful request with the same key. Expect HTTP 200 and Transaction already processed. Check that both balances remain unchanged.
+
+Example — With ₹10,000 in the sender account and ₹0 in the receiver account, the expected balances are as follows.
+
+Action	Sender	Receiver
+Before transfer	₹10,000	₹0
+Transfer ₹500	₹9,500	₹500
+Retry the same completed request	₹9,500	₹500
+
+<a id="errors"></a>
+
+🧯 Common Errors and Fixes
+
+Symptom	What to check
+Cannot POST /api/accounts/transactions	Use POST /api/transactions. The route starts directly under /api.
+Cannot read status from an undefined body	Select Body → raw → JSON and send the account fields with Content-Type: application/json.
+Account not found	Check the account ID and confirm that the signed-in user owns it.
+Forbidden access, not a system user	Check the signed-in user's systemUser field. An active account alone does not grant this role.
+Insufficient balance	Check the sender's account ID and balance. A new account starts at zero.
+E11000 duplicate key	Look up the existing transaction and both ledger entries before retrying. Changing the key creates a new request.
+Gmail invalid_grant	Verify the sender and OAuth2 client. Renew an expired or revoked refresh token and restart the server.
+
+<a id="limitations"></a>
+
+⚠️ Current Limitations
+
+- Initial funding — The controller destructures a single document as an array and creates it outside the MongoDB session. A pending record alone does not prove the recipient was credited.
+- Sender ownership — The regular transfer controller looks up the sender by account ID alone. It does not check whether the signed-in user owns that account.
+- Concurrent transfers — The balance check runs before the transaction starts. Two simultaneous requests can both pass the same balance check.
+- Duplicate keys — The regular controller checks the key globally without comparing the accounts or amount. The initial-funds controller relies on the database's unique index.
+- Authentication — The header fallback uses req.header.authorization and can throw when the cookie is absent. Use the login cookie for testing.
+
+<a id="contributing"></a>
+
+🤝 Contributing
+
+Fork the repository, create a branch for your change and open a pull request. Include the endpoint you tested and the response you observed. Remove credentials and tokens from any examples.
